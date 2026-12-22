@@ -34,6 +34,7 @@ mkdir -p "$BUILD/Contents/MacOS" "$BUILD/Contents/Resources"
 swiftc -O -target arm64-apple-macos13.0 "$ROOT/app/main.swift" -o "$BUILD/Contents/MacOS/Utter" \
   -framework AppKit -framework AVFoundation -framework ServiceManagement -framework ApplicationServices
 cp "$ROOT/worker/worker.py" "$BUILD/Contents/Resources/worker.py"
+cp "$ROOT/app/AppIcon.icns" "$BUILD/Contents/Resources/AppIcon.icns"
 sed "s|__PYTHON__|$VENV/bin/python|" "$ROOT/app/Info.plist" > "$BUILD/Contents/Info.plist"
 codesign --force --sign - --identifier dev.utter.app "$BUILD"
 
