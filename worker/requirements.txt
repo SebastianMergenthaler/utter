@@ -1,0 +1,5 @@
+parakeet-mlx==0.8.2
+mlx-whisper==0.4.3
+mlx==0.29.3
+numpy==2.5.5
+huggingface-hub==2.8.0

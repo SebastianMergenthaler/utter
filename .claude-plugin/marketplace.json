@@ -1,0 +1,11 @@
+{
+  "name": "utter",
+  "owner": { "name": "Sebastian Mergenthaler" },
+  "plugins": [
+    {
+      "name": "utter",
+      "source": "./",
+      "description": "Hold Right ⌘ and talk: on-device voice dictation for Claude Code, cleaned up and structured by Claude."
+    }
+  ]
+}

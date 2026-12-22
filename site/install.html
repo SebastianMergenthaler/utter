@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Install Utter</title>
+  <meta name="description" content="Install Utter on an Apple Silicon Mac with one command, then give it microphone and Accessibility access.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css?v=3">
+  <script>document.documentElement.classList.add("js");</script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="side">
+      <a class="mark" href="index.html" aria-label="Utter home">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><rect x="2" y="9" width="3" height="6" rx="1.5"/><rect x="7" y="5" width="3" height="14" rx="1.5"/><rect x="12" y="2" width="3" height="20" rx="1.5"/><rect x="17" y="7" width="3" height="10" rx="1.5"/></g></svg>
+        Utter
+      </a>
+      <nav class="nav" aria-label="Pages">
+        <a href="index.html">Overview</a>
+        <a href="install.html" aria-current="page">Install</a>
+      </nav>
+      <div class="side-group">
+        <span class="side-label">On this page</span>
+        <a href="#installer">Run the installer</a>
+        <a href="#controls">Controls</a>
+        <a href="#plugin">Claude Code plugin</a>
+        <a href="#troubleshooting">If something's off</a>
+      </div>
+      <span class="side-foot">v0.1 · macOS 13+ · <a href="https://github.com/SebastianMergenthaler/utter">GitHub</a></span>
+    </aside>
+
+    <main class="main">
+      <header>
+        <h1 data-blur-in>Install</h1>
+        <p class="lede" data-blur-in>Clone the repo and run one command: it builds the app, sets up its speech model and starts it. You need an Apple Silicon Mac on macOS 13 or later, and Claude Code for the cleanup.</p>
+      </header>
+
+      <section id="installer" data-rise-group>
+        <h2 data-rise>Run the installer</h2>
+        <ol class="steps">
+          <li data-rise>
+            <div>
+              Clone the repo and run the installer:
+              <div class="codeblock"><pre><code>git clone https://github.com/SebastianMergenthaler/utter.git
+cd utter
+./install.sh</code></pre><button class="copy" data-copy="git clone https://github.com/SebastianMergenthaler/utter.git&#10;cd utter&#10;./install.sh">Copy</button></div>
+              <p class="soft">It sets up a private Python runtime in <code>~/.utter</code>, downloads the speech model (about 2.5 GB, once), builds <code>Utter.app</code> into <code>~/Applications</code> and starts it.</p>
+            </div>
+          </li>
+          <li data-rise><span>Allow the microphone when macOS asks.</span></li>
+          <li data-rise><span>Turn on <strong>Utter</strong> in System Settings → Privacy &amp; Security → Accessibility. It needs this to notice the hotkey and to paste.</span></li>
+        </ol>
+      </section>
+
+      <section id="controls" data-rise-group>
+        <h2 data-rise>Controls</h2>
+        <table data-rise>
+          <thead><tr><th>Do this</th><th>What happens</th></tr></thead>
+          <tbody>
+            <tr><td>Hold Right ⌘</td><td>Records while held, then transcribes, cleans up and pastes</td></tr>
+            <tr><td>Double-tap Right ⌘</td><td>Hands-free until you tap Right ⌘ again</td></tr>
+            <tr><td>Right ⌘ + any key</td><td>A normal shortcut; nothing is recorded</td></tr>
+            <tr><td>“Activate AI prompting mode”</td><td>Rewrites every dictation as an LLM prompt</td></tr>
+            <tr><td>“Exit AI prompting mode”</td><td>Back to plain cleanup</td></tr>
+          </tbody>
+        </table>
+        <p data-rise class="soft" style="margin-top:18px">The menu bar icon switches the hotkey (Right ⌘, Right ⌥ or Fn), the language, the prompt model (Sonnet for the best prompts, Haiku for speed) and launch at login. It can also turn Claude cleanup off, so everything stays on your Mac.</p>
+      </section>
+
+      <section id="plugin" data-rise-group>
+        <h2 data-rise>Claude Code plugin</h2>
+        <p data-rise>The plugin starts Utter with every Claude Code session and adds a few commands.</p>
+        <div data-rise class="codeblock"><pre><code>claude plugin marketplace add SebastianMergenthaler/utter
+claude plugin install utter@utter</code></pre><button class="copy" data-copy="claude plugin marketplace add SebastianMergenthaler/utter&#10;claude plugin install utter@utter">Copy</button></div>
+        <table data-rise style="margin-top:22px">
+          <tbody>
+            <tr><td><code>/utter:setup</code></td><td>Runs the installer</td></tr>
+            <tr><td><code>/utter:start</code></td><td>Starts Utter</td></tr>
+            <tr><td><code>/utter:stop</code></td><td>Quits Utter</td></tr>
+            <tr><td><code>/utter:status</code></td><td>Settings and the speed of recent dictations</td></tr>
+            <tr><td><code>/utter:vocab</code></td><td>Teaches Utter names and jargon, like <code>/utter:vocab Supabase</code></td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section data-rise-group>
+        <h2 data-rise>Faster cleanup</h2>
+        <p data-rise>Utter uses your Claude Code login, so it needs no API key. If you have one, save it to <code>~/.utter/anthropic_key</code> and cleanup drops to about half a second.</p>
+      </section>
+
+      <section id="troubleshooting" data-rise-group>
+        <h2 data-rise>If something's off</h2>
+        <p data-rise><strong>The hotkey does nothing after a reinstall.</strong> macOS ties the Accessibility permission to the exact build. Reset it, open Utter and allow it again:</p>
+        <div data-rise class="codeblock"><pre><code>tccutil reset Accessibility dev.utter.app</code></pre><button class="copy" data-copy="tccutil reset Accessibility dev.utter.app">Copy</button></div>
+        <p data-rise style="margin-top:18px"><strong>A dictation was slow.</strong> Every dictation's timings are in <code>~/Library/Logs/Utter.log</code>, and <code>/utter:status</code> sums them up.</p>
+      </section>
+
+      <section data-rise-group>
+        <h2 data-rise>Privacy</h2>
+        <p data-rise>Audio never leaves your Mac. Only the transcript goes to Claude for cleanup, and you can turn that off in the menu.</p>
+      </section>
+
+      <footer class="footer">
+        <span><a href="index.html">← Overview</a> · <a href="https://github.com/SebastianMergenthaler/utter">GitHub</a></span>
+        <span>Made by <a href="https://sebastianmergenthaler.vercel.app">Sebastian Mergenthaler</a></span>
+      </footer>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/gsap.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/ScrollTrigger.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/SplitText.min.js"></script>
+  <script src="assets/main.js?v=3"></script>
+</body>
+</html>

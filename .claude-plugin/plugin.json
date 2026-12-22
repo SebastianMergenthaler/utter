@@ -1,0 +1,10 @@
+{
+  "name": "utter",
+  "version": "0.1.0",
+  "description": "Hold Right ⌘ and talk: on-device voice dictation for Claude Code and every other app on your Mac. Parakeet speech recognition, cleaned up and structured by Claude.",
+  "author": { "name": "Sebastian Mergenthaler" },
+  "homepage": "https://utter-dictation.vercel.app",
+  "repository": "https://github.com/SebastianMergenthaler/utter",
+  "license": "MIT",
+  "keywords": ["voice", "dictation", "speech-to-text", "macos", "parakeet", "whisper"]
+}

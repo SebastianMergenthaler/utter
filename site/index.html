@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Utter: hold ⌘ and talk</title>
+  <meta name="description" content="Utter turns your voice into clean, structured text and pastes it wherever your cursor is. On-device speech recognition, cleaned up by Claude, made for prompting Claude Code.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css?v=3">
+  <script>document.documentElement.classList.add("js");</script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="side">
+      <a class="mark" href="index.html" aria-label="Utter home">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><rect x="2" y="9" width="3" height="6" rx="1.5"/><rect x="7" y="5" width="3" height="14" rx="1.5"/><rect x="12" y="2" width="3" height="20" rx="1.5"/><rect x="17" y="7" width="3" height="10" rx="1.5"/></g></svg>
+        Utter
+      </a>
+      <nav class="nav" aria-label="Pages">
+        <a href="index.html" aria-current="page">Overview</a>
+        <a href="install.html">Install</a>
+      </nav>
+      <div class="side-group">
+        <span class="side-label">On this page</span>
+        <a href="#how">How you use it</a>
+        <a href="#prompting">AI prompting mode</a>
+        <a href="#speed">How fast</a>
+      </div>
+      <span class="side-foot">v0.1 · macOS 13+ · <a href="https://github.com/SebastianMergenthaler/utter">GitHub</a></span>
+    </aside>
+
+    <main class="main">
+      <header>
+        <div class="meta" data-blur-in>
+          <span><span class="num">0.3 s</span> per 10 s of speech</span>
+          <a class="copy-line" href="https://github.com/SebastianMergenthaler/utter">
+            <span>Open source on GitHub</span>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M5.5 10.5l5-5M6.5 5.5h4v4"/></svg>
+          </a>
+        </div>
+        <h1 data-blur-in>Hold ⌘ and talk.</h1>
+        <p class="lede" data-blur-in>Utter turns your voice into clean, structured text and pastes it wherever your cursor is. It's made for prompting Claude Code, and your voice never leaves your Mac.</p>
+
+        <figure class="demo" data-demo data-blur-in>
+          <div class="window" aria-hidden="true">
+            <div class="bar"><i></i><i></i><i></i><span>Claude Code</span></div>
+            <div class="screen">
+              <div class="skel"><b style="width:64%"></b><b style="width:88%"></b><b style="width:42%"></b></div>
+              <div class="said"></div>
+              <div class="input"><span class="caret"></span></div>
+            </div>
+            <div class="pill">
+              <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+              <span class="badge">AI</span>
+              <span class="dots"><u></u><u></u><u></u></span>
+            </div>
+          </div>
+          <figcaption class="demo-foot">
+            <span class="key" aria-hidden="true">⌘</span>
+            <span data-status>Hold Right ⌘ to talk</span>
+            <span class="sr-only">A demo: someone holds Right Command and rambles. When they let go, the filler words and the corrected parts drop away and a clean sentence is pasted into the Claude Code prompt.</span>
+          </figcaption>
+        </figure>
+      </header>
+
+      <div class="statements">
+        <p data-scroll-text>You speak about three times faster than you type. <span class="ink">So the context you used to cut, you now just say.</span></p>
+        <p data-scroll-text>Rambling is fine. <span class="ink">Utter keeps what you meant and drops the ums, the false starts and the “no wait”.</span></p>
+        <p data-scroll-text>Your voice stays on your Mac. <span class="ink">Speech is recognised on the chip, and only the words go to Claude.</span></p>
+        <p data-scroll-text>Say “activate AI prompting mode”. <span class="ink">The ramble becomes a prompt a model can act on: task first, context after, nothing invented.</span></p>
+      </div>
+
+      <section id="how" data-rise-group>
+        <h2 data-rise>How you use it</h2>
+        <ol class="steps">
+          <li data-rise><span>Click into any text box: the Claude Code prompt, Slack, a doc.</span></li>
+          <li data-rise><span><strong>Hold Right ⌘</strong> and talk. A small pill at the bottom of the screen shows your voice.</span></li>
+          <li data-rise><span><strong>Let go.</strong> About two seconds later the cleaned-up text is pasted, and your clipboard is put back.</span></li>
+          <li data-rise><span><strong>Double-tap Right ⌘</strong> to talk hands-free, and tap it again to stop.</span></li>
+          <li data-rise><span>Right ⌘ with any other key still works as a normal shortcut. Nothing is recorded.</span></li>
+        </ol>
+      </section>
+
+      <section id="prompting" data-rise-group>
+        <h2 data-rise>AI prompting mode</h2>
+        <p data-rise>Say “activate AI prompting mode” and every dictation after that is rewritten as a prompt for Claude Opus, Sonnet and other frontier models, until you say “exit AI prompting mode”. The pill turns violet so you always know which mode you're in.</p>
+        <p data-rise class="soft">Everything you asked for stays and nothing is made up. Filler, hedging and politeness go, and so does boilerplate like “you are an expert”. Short asks stay short; long ones get clear sections. Prompts are written in English, which costs the fewest tokens.</p>
+        <div class="example">
+          <div data-rise>
+            <div class="example-label">You say, in about 20 seconds</div>
+            <p class="spoken">“Okay so um in the utter project I want you to add a history window, like, that shows the last twenty dictations, no wait, the last fifty, with the raw text and the cleaned text side by side, and a copy button on each, and keep it simple, native AppKit, no SwiftUI, and uh when you're done build it and make sure it compiles.”</p>
+          </div>
+          <div data-rise>
+            <div class="example-label">Utter pastes, 3.5 seconds after you let go</div>
+            <pre class="result">In the Utter project, add a history window that shows the last 50 dictations. Show the raw text and the clean text side by side for each entry, and put a copy button on each one. Keep the implementation simple.
+
+Use native AppKit, not SwiftUI.
+
+When you're done, build the project and make sure it compiles.</pre>
+          </div>
+        </div>
+      </section>
+
+      <section id="speed" data-rise-group>
+        <h2 data-rise>How fast</h2>
+        <div class="stats">
+          <div class="stat" data-rise>
+            <div class="stat-num"><span data-count="0.3" data-decimals="1">0.3</span><small>s</small></div>
+            <p>to transcribe 10 seconds of speech, on an M2</p>
+          </div>
+          <div class="stat" data-rise>
+            <div class="stat-num"><span data-count="2">2</span><small>s</small></div>
+            <p>from letting go to pasted text, typically</p>
+          </div>
+          <div class="stat" data-rise>
+            <div class="stat-num"><span data-count="25">25</span></div>
+            <p>languages, detected automatically, including German, Dutch and Polish</p>
+          </div>
+          <div class="stat" data-rise>
+            <div class="stat-num"><span data-count="0.8" data-decimals="1">0.8</span><small>GB</small></div>
+            <p>of memory for the speech model, light enough for an 8 GB Mac</p>
+          </div>
+        </div>
+      </section>
+
+      <section data-rise-group>
+        <h2 data-rise>Get it</h2>
+        <p data-rise>Utter is free and open source under the MIT license. Clone it, run one command, and it builds the app, downloads the speech model and starts. It runs on any Apple Silicon Mac.</p>
+        <div class="cta-row" data-rise>
+          <a class="cta" href="install.html">Install guide <span aria-hidden="true">→</span></a>
+          <a class="cta-quiet" href="https://github.com/SebastianMergenthaler/utter">View the code on GitHub</a>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <span>Utter · <a href="https://github.com/SebastianMergenthaler/utter">GitHub</a></span>
+        <span>Made by <a href="https://sebastianmergenthaler.vercel.app">Sebastian Mergenthaler</a></span>
+      </footer>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/gsap.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/ScrollTrigger.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/SplitText.min.js"></script>
+  <script src="assets/main.js?v=3"></script>
+</body>
+</html>

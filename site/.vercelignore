@@ -1,0 +1,4 @@
+# Only the pages and assets go live; never env files or tooling.
+.env*
+.gitignore
+.vercelignore
