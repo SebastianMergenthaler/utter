@@ -5,18 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Install Utter</title>
   <meta name="description" content="Install Utter on an Apple Silicon Mac with one command, then give it microphone and Accessibility access.">
-  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon-32.png?v=2" sizes="32x32" type="image/png">
+  <link rel="icon" href="assets/favicon.svg?v=2" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/style.css?v=3">
+  <link rel="stylesheet" href="assets/style.css?v=5">
   <script>document.documentElement.classList.add("js");</script>
 </head>
 <body>
   <div class="shell">
     <aside class="side">
       <a class="mark" href="index.html" aria-label="Utter home">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><rect x="2" y="9" width="3" height="6" rx="1.5"/><rect x="7" y="5" width="3" height="14" rx="1.5"/><rect x="12" y="2" width="3" height="20" rx="1.5"/><rect x="17" y="7" width="3" height="10" rx="1.5"/></g></svg>
+        <svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="markSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A7CBEA"/><stop offset=".55" stop-color="#E7E7DF"/><stop offset="1" stop-color="#CFB592"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#markSky)"/><rect x=".5" y=".5" width="31" height="31" rx="7.5" fill="none" stroke="#17181C" stroke-opacity=".14"/><g fill="#17181C"><rect x="6.1" y="12" width="3.6" height="8" rx="1.8"/><rect x="11.5" y="6.5" width="3.6" height="19" rx="1.8"/><rect x="16.9" y="9.5" width="3.6" height="13" rx="1.8"/><rect x="22.3" y="13.2" width="3.6" height="5.6" rx="1.8"/></g></svg>
         Utter
       </a>
       <nav class="nav" aria-label="Pages">
@@ -104,9 +106,9 @@ claude plugin install utter@utter</code></pre><button class="copy" data-copy="cl
         <p data-rise>Audio never leaves your Mac. Only the transcript goes to Claude for cleanup, and you can turn that off in the menu.</p>
       </section>
 
-      <footer class="footer">
-        <span><a href="index.html">← Overview</a> · <a href="https://github.com/SebastianMergenthaler/utter">GitHub</a></span>
-        <span>Made by <a href="https://sebastianmergenthaler.vercel.app">Sebastian Mergenthaler</a></span>
+      <footer class="footer" data-rise-group>
+        <p class="footer-meta" data-rise><a href="index.html">← Overview</a> · <a href="https://github.com/SebastianMergenthaler/utter">GitHub</a></p>
+        <a class="maker" href="https://sebastianmergenthaler.vercel.app" data-rise><small>Made by</small>Sebastian Mergenthaler</a>
       </footer>
     </main>
   </div>
