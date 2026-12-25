@@ -36,7 +36,29 @@ swiftc -O -target arm64-apple-macos13.0 "$ROOT/app/main.swift" -o "$BUILD/Conten
 cp "$ROOT/worker/worker.py" "$BUILD/Contents/Resources/worker.py"
 cp "$ROOT/app/AppIcon.icns" "$BUILD/Contents/Resources/AppIcon.icns"
 sed "s|__PYTHON__|$VENV/bin/python|" "$ROOT/app/Info.plist" > "$BUILD/Contents/Info.plist"
-codesign --force --sign - --identifier dev.utter.app "$BUILD"
+
+# Signs with the local certificate from scripts/make-signing-cert.sh when it exists, so macOS keeps
+# Utter's Accessibility permission across rebuilds; otherwise an ad-hoc signature.
+sign_app() {
+  local kc="$RUNTIME/signing.keychain-db" pass="$RUNTIME/signing.keychain-pass"
+  if [[ ! -f "$kc" || ! -f "$pass" ]]; then
+    codesign --force --sign - --identifier dev.utter.app "$BUILD"
+    return
+  fi
+  local search=() line status=0
+  while IFS= read -r line; do
+    line="${line#"${line%%[![:space:]]*}"}"; line="${line%\"}"; search+=("${line#\"}")
+  done < <(security list-keychains -d user)
+  # codesign only finds keys in keychains on the search list, so ours joins it for this call only.
+  security list-keychains -d user -s "${search[@]}" "$kc"
+  security unlock-keychain -p "$(cat "$pass")" "$kc" || status=$?
+  if [[ $status -eq 0 ]]; then
+    codesign --force --sign "Utter Local Signing" --keychain "$kc" --identifier dev.utter.app "$BUILD" || status=$?
+  fi
+  security list-keychains -d user -s "${search[@]}"
+  return $status
+}
+sign_app
 
 echo "==> Installing to $APP"
 pkill -x Utter 2>/dev/null || true

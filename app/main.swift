@@ -235,6 +235,7 @@ final class Recorder {
         inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
             self?.append(buffer, converter: converter, rate: format.sampleRate)
         }
+        let began = Date()
         do {
             try engine.start()
         } catch {
@@ -242,6 +243,8 @@ final class Recorder {
             log("audio engine failed: \(error.localizedDescription)")
             return false
         }
+        let ms = Int(Date().timeIntervalSince(began) * 1000)
+        if ms > 150 { log("microphone took \(ms) ms to start") }
         self.engine = engine
         isRecording = true
         return true
@@ -294,6 +297,7 @@ final class OverlayView: NSView {
 
     var mode: Mode = .recording { didSet { needsDisplay = true } }
     var promptMode = false { didSet { needsDisplay = true } }
+    var onClick: (() -> Void)?
     private let promptTint = NSColor(calibratedRed: 0.74, green: 0.66, blue: 1, alpha: 1)
     private var levels = [CGFloat](repeating: 0, count: 16)
     private var latest: CGFloat = 0
@@ -302,6 +306,13 @@ final class OverlayView: NSView {
 
     func push(_ level: Float) {
         latest = max(latest, CGFloat(level))
+    }
+
+    // Clicking the pill cancels; the first click counts even though Utter never becomes active.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        onClick?()
     }
 
     func startAnimating() {
@@ -391,13 +402,18 @@ final class Overlay {
     private let view = OverlayView(frame: NSRect(x: 0, y: 0, width: 132, height: 36))
     private var hideWork: DispatchWorkItem?
 
+    var onClick: (() -> Void)? {
+        get { view.onClick }
+        set { view.onClick = newValue }
+    }
+
     init() {
         panel = NSPanel(contentRect: view.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.level = .statusBar
-        panel.ignoresMouseEvents = true
+        panel.ignoresMouseEvents = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.contentView = view
     }
@@ -450,8 +466,10 @@ final class HotkeyMonitor {
     weak var delegate: HotkeyDelegate?
     private var monitors: [Any] = []
     private var isDown = false
-    private var pressedAt = Date.distantPast
-    private var lastTapAt = Date.distantPast
+    // Keyboard timestamps, not handling time: starting the microphone briefly blocks the main thread,
+    // and measuring when the release is handled made quick taps look like holds.
+    private var pressedAt: TimeInterval = 0
+    private var lastTapAt: TimeInterval = -.greatestFiniteMagnitude
     private var interrupted = false
     private var handsFree = false
     private var ignoreRelease = false
@@ -489,10 +507,10 @@ final class HotkeyMonitor {
         let down = event.modifierFlags.rawValue & key.mask != 0
         if down && !isDown {
             isDown = true
-            pressed()
+            pressed(at: event.timestamp)
         } else if !down && isDown {
             isDown = false
-            released()
+            released(at: event.timestamp)
         }
     }
 
@@ -502,7 +520,7 @@ final class HotkeyMonitor {
         if !handsFree { delegate?.hotkeyCancelled() }
     }
 
-    private func pressed() {
+    private func pressed(at time: TimeInterval) {
         interrupted = false
         if handsFree {
             handsFree = false
@@ -510,25 +528,24 @@ final class HotkeyMonitor {
             delegate?.hotkeyFinished()
             return
         }
-        pressedAt = Date()
+        pressedAt = time
         delegate?.hotkeyBegan()
     }
 
-    private func released() {
+    private func released(at time: TimeInterval) {
         if ignoreRelease {
             ignoreRelease = false
             return
         }
         if interrupted { return }
-        let now = Date()
-        if now.timeIntervalSince(pressedAt) >= tapThreshold {
+        if time - pressedAt >= tapThreshold {
             delegate?.hotkeyFinished()
-        } else if now.timeIntervalSince(lastTapAt) < doubleTapWindow {
-            lastTapAt = .distantPast
+        } else if time - lastTapAt < doubleTapWindow {
+            lastTapAt = -.greatestFiniteMagnitude
             handsFree = true
             delegate?.hotkeyLocked()
         } else {
-            lastTapAt = now
+            lastTapAt = time
             delegate?.hotkeyCancelled()
         }
     }
@@ -585,21 +602,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
     private var lastTranscript = ""
     private var targetApp: String?
     private var armWork: DispatchWorkItem?
+    private var armed = false
     private var prewarmed = false
+    private var handsFree = false
+    private var recordingStarted = Date.distantPast
+    private var lastVoiceAt = Date.distantPast
+    private var watchdog: Timer?
+    private var dictation = 0
     private var accessibilityTimer: Timer?
+    private let maxRecording: TimeInterval = 300
+    private let handsFreeSilenceLimit: TimeInterval = 30
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         signal(SIGPIPE, SIG_IGN)
         seedDictionary()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         setIcon(recording: false)
-        recorder.onLevel = { [weak self] in self?.overlay.push($0) }
+        recorder.onLevel = { [weak self] level in
+            self?.overlay.push(level)
+            if level > 0.35 { self?.lastVoiceAt = Date() }
+        }
+        overlay.onClick = { [weak self] in self?.dismissFromPill() }
         worker.onStateChange = { [weak self] in self?.rebuildMenu() }
         hotkey.delegate = self
         rebuildMenu()
         worker.start()
         AVCaptureDevice.requestAccess(for: .audio) { granted in log("microphone access: \(granted)") }
-        ensureAccessibility(prompt: true)
+        DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main
+        ) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.accessibilityChanged() }
+        }
+        ensureAccessibility(prompt: !CommandLine.arguments.contains("--after-permission-change"))
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -618,40 +652,71 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
             overlay.flash("Microphone unavailable")
             return
         }
+        armed = false
+        recordingStarted = Date()
+        lastVoiceAt = Date()
+        startWatchdog()
         // Only show the pill and wake Claude once it's clearly a hold, not a ⌘-shortcut.
-        let work = DispatchWorkItem { [weak self] in
-            guard let self = self, self.recorder.isRecording else { return }
-            self.overlay.show(.recording)
-            self.setIcon(recording: true)
-            self.worker.send(Settings.modeFields.merging(["cmd": "prewarm"]) { $1 })
-            self.prewarmed = true
-        }
+        let work = DispatchWorkItem { [weak self] in self?.arm() }
         armWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: work)
     }
 
+    private func arm() {
+        guard recorder.isRecording, !armed else { return }
+        armed = true
+        overlay.show(.recording)
+        setIcon(recording: true)
+        worker.send(Settings.modeFields.merging(["cmd": "prewarm"]) { $1 })
+        prewarmed = true
+        rebuildMenu()
+    }
+
     func hotkeyCancelled() {
         armWork?.cancel()
+        stopWatchdog()
         _ = recorder.stop()
+        armed = false
+        handsFree = false
         overlay.hide()
         setIcon(recording: false)
         if prewarmed {
             worker.send(["cmd": "cancel"])
             prewarmed = false
         }
+        rebuildMenu()
     }
 
     func hotkeyLocked() {
-        armWork?.perform()
+        // Cancel the pending arm so it can't redraw the pill as plain recording and hide the lock.
+        armWork?.cancel()
+        // The second tap may not have got the microphone: never lock onto an empty recording.
+        guard recorder.isRecording else {
+            hotkey.reset()
+            overlay.hide()
+            return
+        }
+        arm()
+        handsFree = true
         overlay.show(.locked)
+        log("hands-free on")
     }
 
     func hotkeyFinished() {
         armWork?.cancel()
-        guard recorder.isRecording else { return }
+        // The pill must never outlive the recording behind it.
+        guard recorder.isRecording else {
+            hotkeyCancelled()
+            return
+        }
+        stopWatchdog()
+        armed = false
+        handsFree = false
         let samples = recorder.stop()
+        log(String(format: "recorded %.1f s", Double(samples.count) / 16000))
         setIcon(recording: false)
         prewarmed = false
+        rebuildMenu()
         guard samples.count > 16000 / 4 else {
             hotkeyCancelled()
             return
@@ -665,9 +730,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
             return
         }
         overlay.show(.working)
+        dictation += 1
+        let id = dictation
         let started = Date()
         worker.transcribe(path: url.path, app: targetApp) { [weak self] result in
-            guard let self = self else { return }
+            // A click on the pill while it worked means: drop this one.
+            guard let self = self, id == self.dictation else { return }
             if let error = result.error {
                 self.overlay.flash(error)
                 return
@@ -683,6 +751,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
                 self.setPromptMode(mode == "prompt")
             }
             self.rebuildMenu()
+        }
+    }
+
+    // MARK: Safety nets
+
+    // Stops a forgotten recording: hands-free gives up after 30 s without speech, and nothing records past 5 minutes.
+    private func startWatchdog() {
+        watchdog?.invalidate()
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.checkRecording() }
+        RunLoop.main.add(timer, forMode: .common)
+        watchdog = timer
+    }
+
+    private func stopWatchdog() {
+        watchdog?.invalidate()
+        watchdog = nil
+    }
+
+    private func checkRecording() {
+        guard recorder.isRecording else {
+            stopWatchdog()
+            return
+        }
+        let now = Date()
+        if now.timeIntervalSince(recordingStarted) > maxRecording {
+            log("recording reached 5 minutes, finishing it")
+            hotkey.reset()
+            hotkeyFinished()
+        } else if handsFree && now.timeIntervalSince(lastVoiceAt) > handsFreeSilenceLimit {
+            log("hands-free stopped after 30 s without speech")
+            hotkey.reset()
+            hotkeyCancelled()
+            overlay.flash("Hands-free stopped: no speech")
+        }
+    }
+
+    private func dismissFromPill() {
+        if recorder.isRecording {
+            log("dictation cancelled from the pill")
+            hotkey.reset()
+            hotkeyCancelled()
+        } else {
+            dictation += 1  // drop a transcription that's still on its way
+            overlay.hide()
         }
     }
 
@@ -703,6 +815,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
             self?.hotkey.install()
             self?.rebuildMenu()
         }
+    }
+
+    // macOS often keeps telling a running app it isn't trusted even after you switch it on, so when
+    // the Accessibility list changes and the permission still doesn't show, start again fresh.
+    private func accessibilityChanged() {
+        guard !hotkey.isInstalled else { return }
+        if AXIsProcessTrusted() {
+            hotkey.install()
+            rebuildMenu()
+        } else {
+            relaunch()
+        }
+    }
+
+    private func relaunch() {
+        log("Accessibility list changed, restarting to pick up the permission")
+        let helper = Process()
+        helper.executableURL = URL(fileURLWithPath: "/bin/sh")
+        helper.arguments = [
+            "-c",
+            "while kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do sleep 0.2; done; open -g \"$0\" --args --after-permission-change",
+            Bundle.main.bundlePath,
+        ]
+        try? helper.run()
+        NSApp.terminate(nil)
     }
 
     // MARK: Menu
@@ -734,8 +871,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
         } else {
             status = "Ready: hold \(Settings.hotkey.label) to talk"
         }
+        if recorder.isRecording {
+            menu.addItem(item("Cancel dictation", #selector(cancelDictation)))
+            menu.addItem(.separator())
+        }
         menu.addItem(disabled(status))
         menu.addItem(disabled("Double-tap \(Settings.hotkey.label) for hands-free, tap again to stop"))
+        menu.addItem(disabled("Click the pill to cancel"))
         menu.addItem(.separator())
 
         let prompt = item("AI prompting mode", #selector(togglePromptMode))
@@ -812,6 +954,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
     @objc private func toggleCleanup() {
         Settings.cleanup.toggle()
         rebuildMenu()
+    }
+
+    @objc private func cancelDictation() {
+        dismissFromPill()
     }
 
     @objc private func togglePromptMode() {

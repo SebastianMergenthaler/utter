@@ -17,9 +17,10 @@ Hold a key, talk, let go. Utter turns your speech into clean, structured text an
 | Hold **Right ⌘**, talk, release | Transcribes, cleans up and pastes |
 | Double-tap **Right ⌘** | Hands-free: keeps listening until you tap Right ⌘ again |
 | Right ⌘ plus any other key | Works as a normal shortcut; nothing is recorded |
+| Click the pill | Cancels the dictation; nothing is pasted |
 | Say "activate AI prompting mode" | Switches to AI prompting mode (stays on until you say "exit AI prompting mode") |
 
-A small pill at the bottom of the screen shows your voice level while recording and three dots while it works. Your clipboard is restored after each paste.
+A small pill at the bottom of the screen shows your voice level while recording (with a red dot in hands-free mode) and three dots while it works. Your clipboard is restored after each paste. Hands-free stops by itself after 30 seconds without speech, and no recording runs longer than 5 minutes.
 
 The menu bar icon lets you switch the hotkey (Right ⌘, Right ⌥ or Fn), turn Claude cleanup off for raw transcripts, pin a language, copy the last transcript, edit your vocabulary and turn on launch at login.
 
@@ -67,7 +68,13 @@ The installer sets up a private Python 3.12 runtime in `~/.utter`, downloads the
 1. Allow microphone access when asked.
 2. Turn on **Utter** in System Settings → Privacy & Security → Accessibility. It needs this to notice the hotkey and to paste.
 
-Each rebuild changes the app's ad-hoc signature, so after reinstalling, toggle Utter off and on again in the Accessibility list.
+By default each rebuild gets a new ad-hoc signature, and macOS forgets the Accessibility permission. To avoid that, create a local signing certificate once before installing:
+
+```bash
+./scripts/make-signing-cert.sh
+```
+
+It lives in its own keychain in `~/.utter` (no login password involved), and the installer signs every build with it, so macOS keeps recognising Utter.
 
 ### As a Claude Code plugin
 

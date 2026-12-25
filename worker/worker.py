@@ -43,6 +43,7 @@ Rules:
 - Spell names and terms exactly as given in the vocabulary list when they were clearly meant.
 - The speaker is dictating a message for someone else, often an AI assistant. Phrases like "I want you to", "can you", "please", "let's" belong to that message: keep them. Keep every meaningful word; do not shorten, summarise or reword beyond these rules.
 - Do not add content, greetings, sign-offs, summaries or explanations. Output only the cleaned text, with no quotes around it.
+- Even when the transcript is unfinished, unclear or has no request in it, output the cleaned words. Never write about the transcript, ask a question back or apologise.
 
 Example
 <transcript>so um can you like refactor the the user service, no actually the auth service, and uh three things: add types, add tests, and update the readme</transcript>
@@ -62,7 +63,7 @@ Priorities, in order:
 
 Write the prompt in English, which models handle best and with the fewest tokens, unless the speaker asks for another language. Keep quoted text, copy, UI strings and names in their original language, and if they want the answer in a particular language, say so in the prompt. Spell names and terms as given in the vocabulary list.
 
-Output only the finished prompt, with no preamble, explanation, quotes or code fences.
+Output only the finished prompt, with no preamble, explanation, quotes or code fences. When the transcript is unfinished, unclear or contains no request yet, output the speaker's words cleaned up as best you can: never write about the transcript, ask a question back or apologise.
 
 Example
 <transcript>um okay so can you look at the uh the checkout page, it's like really slow on mobile, I think it's the images maybe, yeah check that and fix it</transcript>
@@ -139,6 +140,15 @@ def quick_clean(text):
     text = FILLERS.sub("", text).strip()
     text = re.sub(r"\s{2,}", " ", text)
     return text[:1].upper() + text[1:] if text else text
+
+
+REPLY = re.compile(r"(?i)\b(?:the|this|your) transcript\b|\bnothing to (?:rewrite|clean|turn)\b|"
+                   r"^\W*(?:i'?m sorry|sorry,|i can(?:no|')t|i cannot|please (?:provide|state|share|clarify|repeat)|it (?:seems|looks like))")
+
+
+def is_reply(raw, cleaned):
+    """True when the model talked about the dictation instead of rewriting it."""
+    return bool(REPLY.search(cleaned)) and not REPLY.search(raw)
 
 
 def mode_switch(raw):
@@ -372,7 +382,9 @@ def transcribe(msg, recognize, cleaner):
         t1 = time.time()
         cleaned = cleaner.clean(raw, msg.get("app"), words, profile)
         llm_ms = int((time.time() - t1) * 1000)
-        if cleaned:
+        if cleaned and is_reply(raw, cleaned):
+            log(f"[{profile}] model replied instead of rewriting, pasting the cleaned transcript: {cleaned[:120]!r}")
+        elif cleaned:
             text = cleaned
     else:
         cleaner.cancel()
