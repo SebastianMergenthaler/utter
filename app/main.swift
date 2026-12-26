@@ -58,8 +58,12 @@ enum Settings {
         set { defaults.set(newValue, forKey: "promptMode") }
     }
     static var promptModel: String {
-        get { defaults.string(forKey: "promptModel") ?? "sonnet" }
+        get { defaults.string(forKey: "promptModel") ?? "haiku" }
         set { defaults.set(newValue, forKey: "promptModel") }
+    }
+    static var keepMicWarm: Bool {
+        get { defaults.object(forKey: "keepMicWarm") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "keepMicWarm") }
     }
 
     static var modeFields: [String: Any] {
@@ -90,6 +94,7 @@ final class Worker {
         let text: String
         let error: String?
         var mode: String? = nil
+        var nothing: String? = nil  // "silent" or "no words" when there was nothing to paste
     }
 
     var onStateChange: (() -> Void)?
@@ -181,7 +186,8 @@ final class Worker {
         } else if json["ok"] != nil, !pending.isEmpty {
             let completion = pending.removeFirst()
             completion(Result(raw: json["raw"] as? String ?? "", text: json["text"] as? String ?? "",
-                              error: json["error"] as? String, mode: json["mode"] as? String))
+                              error: json["error"] as? String, mode: json["mode"] as? String,
+                              nothing: json["nothing"] as? String))
         }
     }
 
@@ -214,15 +220,72 @@ final class Worker {
 
 final class Recorder {
     var onLevel: ((Float) -> Void)?
+    var onSound: (() -> Void)?  // the first real audio of a recording has arrived
+    var keepWarm: TimeInterval = 60
     private(set) var isRecording = false
+    private(set) var hasSound = false
     private var engine: AVAudioEngine?
+    private var configObserver: NSObjectProtocol?
+    private var coolDown: DispatchWorkItem?
+    private var startedCold = false
     private let lock = NSLock()
     private var samples: [Float] = []
+    private var preroll: [Float] = []
+    private let prerollLimit = 16000 * 3 / 10
     private let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
 
+    // USB and Bluetooth microphones can take most of a second to deliver real audio after they switch
+    // on, so after a dictation the microphone stays on for `keepWarm` seconds. Meanwhile the last 0.3 s
+    // is kept in memory only, so the next dictation also catches the moment just before the press.
     func start() -> Bool {
         if isRecording { return true }
-        // A fresh engine each time picks up headset and input-device changes.
+        coolDown?.cancel()
+        startedCold = engine == nil
+        if engine == nil, !startEngine() { return false }
+        lock.lock()
+        samples = preroll
+        preroll.removeAll(keepingCapacity: true)
+        hasSound = samples.contains { abs($0) > 0.0001 }
+        isRecording = true
+        lock.unlock()
+        return true
+    }
+
+    /// Ends the recording. With keepWarm false (a cancelled press), a microphone this press switched on
+    /// goes straight back off, so Right ⌘ shortcuts don't leave it running.
+    func stop(keepWarm warm: Bool = true) -> [Float] {
+        lock.lock()
+        isRecording = false
+        let captured = samples
+        samples.removeAll()
+        lock.unlock()
+        if !warm && startedCold {
+            stopEngine()
+        } else {
+            scheduleCoolDown()
+        }
+        return captured
+    }
+
+    func releaseMicrophone() {
+        if !isRecording { stopEngine() }
+    }
+
+    private func scheduleCoolDown() {
+        coolDown?.cancel()
+        guard keepWarm > 0 else {
+            stopEngine()
+            return
+        }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self, !self.isRecording else { return }
+            self.stopEngine()
+        }
+        coolDown = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + keepWarm, execute: work)
+    }
+
+    private func startEngine() -> Bool {
         let engine = AVAudioEngine()
         let inputNode = engine.inputNode
         let format = inputNode.outputFormat(forBus: 0)
@@ -231,7 +294,6 @@ final class Recorder {
             log("no usable input device (format \(format))")
             return false
         }
-        lock.lock(); samples.removeAll(keepingCapacity: true); lock.unlock()
         inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
             self?.append(buffer, converter: converter, rate: format.sampleRate)
         }
@@ -245,20 +307,29 @@ final class Recorder {
         }
         let ms = Int(Date().timeIntervalSince(began) * 1000)
         if ms > 150 { log("microphone took \(ms) ms to start") }
+        // Plugging a headset in or out stops the engine: start a fresh one on the new input.
+        configObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+        ) { [weak self] _ in self?.inputChanged() }
         self.engine = engine
-        isRecording = true
         return true
     }
 
-    func stop() -> [Float] {
+    private func stopEngine() {
+        coolDown?.cancel()
+        if let observer = configObserver { NotificationCenter.default.removeObserver(observer) }
+        configObserver = nil
         engine?.inputNode.removeTap(onBus: 0)
         engine?.stop()
         engine = nil
-        isRecording = false
-        lock.lock(); defer { lock.unlock() }
-        let captured = samples
-        samples.removeAll()
-        return captured
+        lock.lock(); preroll.removeAll(); lock.unlock()
+    }
+
+    private func inputChanged() {
+        log("microphone input changed")
+        let recording = isRecording
+        stopEngine()
+        if recording { _ = startEngine() }
     }
 
     private func append(_ buffer: AVAudioPCMBuffer, converter: AVAudioConverter, rate: Double) {
@@ -276,15 +347,30 @@ final class Recorder {
             return buffer
         }
         guard let channel = out.floatChannelData?[0], out.frameLength > 0 else { return }
-        let count = Int(out.frameLength)
+        let chunk = UnsafeBufferPointer(start: channel, count: Int(out.frameLength))
         var sum: Float = 0
-        for i in 0..<count { sum += channel[i] * channel[i] }
+        var peak: Float = 0
+        for value in chunk {
+            sum += value * value
+            peak = max(peak, abs(value))
+        }
         lock.lock()
-        samples.append(contentsOf: UnsafeBufferPointer(start: channel, count: count))
+        guard isRecording else {
+            preroll.append(contentsOf: chunk)
+            if preroll.count > prerollLimit { preroll.removeFirst(preroll.count - prerollLimit) }
+            lock.unlock()
+            return
+        }
+        samples.append(contentsOf: chunk)
+        let firstSound = !hasSound && peak > 0.0001
+        if firstSound { hasSound = true }
         lock.unlock()
-        let db = 20 * log10(max(sqrt(sum / Float(count)), 1e-6))
+        let db = 20 * log10(max(sqrt(sum / Float(chunk.count)), 1e-6))
         let level = min(1, max(0, (db + 55) / 40))
-        DispatchQueue.main.async { self.onLevel?(level) }
+        DispatchQueue.main.async {
+            self.onLevel?(level)
+            if firstSound { self.onSound?() }
+        }
     }
 }
 
@@ -297,6 +383,7 @@ final class OverlayView: NSView {
 
     var mode: Mode = .recording { didSet { needsDisplay = true } }
     var promptMode = false { didSet { needsDisplay = true } }
+    var waiting = false { didSet { needsDisplay = true } }  // dim bars until the microphone delivers sound
     var onClick: (() -> Void)?
     private let promptTint = NSColor(calibratedRed: 0.74, green: 0.66, blue: 1, alpha: 1)
     private var levels = [CGFloat](repeating: 0, count: 16)
@@ -354,7 +441,7 @@ final class OverlayView: NSView {
             if promptMode {
                 drawBadge(in: rect)
             }
-            (promptMode ? promptTint : NSColor.white.withAlphaComponent(0.95)).setFill()
+            (promptMode ? promptTint : NSColor.white).withAlphaComponent(waiting ? 0.3 : 0.95).setFill()
             for level in levels {
                 let height = max(3, level * maxHeight)
                 let bar = NSRect(x: x, y: rect.midY - height / 2, width: barWidth, height: height)
@@ -418,9 +505,14 @@ final class Overlay {
         panel.contentView = view
     }
 
-    func show(_ mode: OverlayView.Mode) {
+    func setWaiting(_ waiting: Bool) {
+        view.waiting = waiting
+    }
+
+    func show(_ mode: OverlayView.Mode, waiting: Bool = false) {
         hideWork?.cancel()
         view.promptMode = Settings.promptMode
+        view.waiting = waiting
         var width: CGFloat = Settings.promptMode ? 150 : 132
         if case .message(let text) = mode {
             width = max(132, text.size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium)]).width + 36)
@@ -623,6 +715,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
             if level > 0.35 { self?.lastVoiceAt = Date() }
         }
         overlay.onClick = { [weak self] in self?.dismissFromPill() }
+        recorder.onSound = { [weak self] in self?.overlay.setWaiting(false) }
+        recorder.keepWarm = Settings.keepMicWarm ? 60 : 0
         worker.onStateChange = { [weak self] in self?.rebuildMenu() }
         hotkey.delegate = self
         rebuildMenu()
@@ -652,6 +746,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
             overlay.flash("Microphone unavailable")
             return
         }
+        log("recording from \(AVCaptureDevice.default(for: .audio)?.localizedName ?? "unknown input")")
         armed = false
         recordingStarted = Date()
         lastVoiceAt = Date()
@@ -665,7 +760,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
     private func arm() {
         guard recorder.isRecording, !armed else { return }
         armed = true
-        overlay.show(.recording)
+        overlay.show(.recording, waiting: !recorder.hasSound)
         setIcon(recording: true)
         worker.send(Settings.modeFields.merging(["cmd": "prewarm"]) { $1 })
         prewarmed = true
@@ -675,7 +770,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
     func hotkeyCancelled() {
         armWork?.cancel()
         stopWatchdog()
-        _ = recorder.stop()
+        _ = recorder.stop(keepWarm: false)
         armed = false
         handsFree = false
         overlay.hide()
@@ -698,7 +793,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
         }
         arm()
         handsFree = true
-        overlay.show(.locked)
+        overlay.show(.locked, waiting: !recorder.hasSound)
         log("hands-free on")
     }
 
@@ -746,6 +841,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
                 self.lastTranscript = text
                 Paster.paste(text + " ")
                 log(String(format: "pasted %d chars in %.2fs", text.count, Date().timeIntervalSince(started)))
+            } else if let nothing = result.nothing {
+                // Never fail silently: say why nothing was pasted.
+                self.overlay.flash(nothing == "silent" ? "No sound from the microphone" : "Didn't catch any words")
             }
             if let mode = result.mode {
                 self.setPromptMode(mode == "prompt")
@@ -885,7 +983,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
         menu.addItem(prompt)
         menu.addItem(disabled("Say “activate AI prompting mode” or “exit AI prompting mode”"))
         let modelMenu = NSMenu()
-        for (model, name) in [("sonnet", "Sonnet: best prompts"), ("haiku", "Haiku: fastest")] {
+        for (model, name) in [("haiku", "Haiku: fast"), ("sonnet", "Sonnet: most polished")] {
             let entry = item(name, #selector(choosePromptModel(_:)))
             entry.representedObject = model
             entry.state = model == Settings.promptModel ? .on : .off
@@ -899,6 +997,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
         let cleanup = item("Clean up with Claude", #selector(toggleCleanup))
         cleanup.state = Settings.cleanup ? .on : .off
         menu.addItem(cleanup)
+        let warmMic = item("Keep the mic ready for a minute", #selector(toggleKeepMicWarm))
+        warmMic.state = Settings.keepMicWarm ? .on : .off
+        menu.addItem(warmMic)
 
         let hotkeyMenu = NSMenu()
         for key in Hotkey.allCases {
@@ -958,6 +1059,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, HotkeyDelegate {
 
     @objc private func cancelDictation() {
         dismissFromPill()
+    }
+
+    @objc private func toggleKeepMicWarm() {
+        Settings.keepMicWarm.toggle()
+        recorder.keepWarm = Settings.keepMicWarm ? 60 : 0
+        if !Settings.keepMicWarm { recorder.releaseMicrophone() }
+        rebuildMenu()
     }
 
     @objc private func togglePromptMode() {

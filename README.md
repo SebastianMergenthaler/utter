@@ -22,6 +22,8 @@ Hold a key, talk, let go. Utter turns your speech into clean, structured text an
 
 A small pill at the bottom of the screen shows your voice level while recording (with a red dot in hands-free mode) and three dots while it works. Your clipboard is restored after each paste. Hands-free stops by itself after 30 seconds without speech, and no recording runs longer than 5 minutes.
 
+USB and Bluetooth microphones can take most of a second to wake up, so the microphone stays on for a minute after each dictation (you'll see the orange dot), keeping the last 0.3 s in memory so a quick next dictation catches your first word. That audio is never saved. Turn it off with **Keep the mic ready for a minute** in the menu.
+
 The menu bar icon lets you switch the hotkey (Right ⌘, Right ⌥ or Fn), turn Claude cleanup off for raw transcripts, pin a language, copy the last transcript, edit your vocabulary and turn on launch at login.
 
 ## AI prompting mode
@@ -32,9 +34,11 @@ The rewrite follows current prompting guidance for Claude-class models:
 
 - **Faithful first.** Every requirement, name, number, path and preference you said is kept; nothing is invented (no made-up personas, examples or success criteria).
 - **Direct.** The prompt opens with the task and the deliverable, then the context, keeping your reasons because models apply instructions better when they know why.
-- **Lean.** Filler, hedging, thinking out loud, discarded corrections and politeness are cut. There's no boilerplate like "You are an expert" or "think step by step", and no shouting in capitals: current models follow plain instructions closely and over-apply emphasis.
+- **Lean.** Filler, hedging, thinking out loud, discarded corrections and politeness are cut, in full sentences rather than telegraphic notes. There's no boilerplate like "You are an expert" or "think step by step", no shouting in capitals, and never a request to write out reasoning, which current models can refuse.
 - **Sized to the request.** A simple ask stays one to three sentences. A multi-part ask gets a goal line and a numbered list. A long ask that mixes background, task, constraints and output gets XML sections (`<context>`, `<task>`, `<requirements>`, `<output_format>`, `<done_when>`).
-- **Precise.** File names, commands and identifiers go in backticks. What you said about the result becomes an output requirement, and how to check the work becomes the definition of done.
+- **Precise.** File names, commands and identifiers go in backticks.
+- **Explicit about the result.** Current models default to short answers and simple visuals, so length, hard limits, detail and polish you asked for are spelled out.
+- **Checkable.** How you said to check the work becomes the definition of done, and "just do it" becomes an instruction to work through without checking in.
 - **English.** Prompts are written in English, which uses the fewest tokens, even when you speak German, Dutch or Polish. Quoted copy stays in its original language, and if you ask for an answer in another language, the prompt says so.
 
 Example, spoken in about 20 seconds:
@@ -51,7 +55,7 @@ Use native AppKit, not SwiftUI.
 When you're done, build the project and make sure it compiles.
 ```
 
-Prompts are rewritten by **Sonnet** (lowest effort setting), which writes leaner and more faithful prompts than Haiku in testing but takes about a second longer. Switch to Haiku under **Prompt rewriting model** in the menu when you want speed.
+Prompts are rewritten by **Haiku**, about a second faster than Sonnet. The rules follow Anthropic's prompting guides for Claude Opus 5.5 and 5.6 and OpenAI's guide for GPT-6.3 Astra. For the most polished prompts, switch to Sonnet under **Prompt rewriting model** in the menu.
 
 ## Install
 
@@ -95,12 +99,13 @@ claude plugin install utter@utter
 
 ```
 Right ⌘ down ──► AVAudioEngine records 16 kHz mono ──► a spare `claude -p` starts warming up
-Right ⌘ up   ──► Parakeet transcribes (~0.3 s) ──► Claude cleans it up (Haiku ~1.5 s, prompt mode Sonnet ~2.5 s) ──► ⌘V
+Right ⌘ up   ──► Parakeet transcribes (~0.3 s) ──► Claude Haiku cleans it up (~1.5–2.5 s) ──► ⌘V
 ```
 
 - `app/main.swift`: the menu bar app. Global hotkey, recording, the overlay pill, and pasting.
 - `worker/worker.py`: a long-lived Python process that keeps the model in memory and talks to the app over JSON lines on stdin and stdout.
 - Claude Code needs about a second to start, so while you talk the worker keeps a spare `claude -p` process ready and replaces it every two seconds (an idle one stops waiting for input after about three).
+- On a Mac short of memory, macOS swaps an idle speech model out and the next dictation waits for it. The worker runs a tiny inference every 30 seconds to keep the model resident, and another as soon as you press the key.
 
 Short utterances (under four words) skip Claude and paste immediately. If Claude is unreachable, the raw transcript is pasted with filler words removed.
 
